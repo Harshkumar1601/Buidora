@@ -71,6 +71,12 @@ const taskSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
+    dependencies: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Task',
+      },
+    ],
   },
   {
     timestamps: true,

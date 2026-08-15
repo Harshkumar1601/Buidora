@@ -26,14 +26,18 @@ const TaskDetailsPage = () => {
 
   const [form, setForm] = useState({
     title: '', description: '', category: '', priority: '',
-    status: '', progress: 0, startDate: '', dueDate: '', assignedTo: ''
+    status: '', progress: 0, startDate: '', dueDate: '', assignedTo: '',
+    dependencies: []
   })
+
+  const [projectTasks, setProjectTasks] = useState([])
 
   const fetchData = useCallback(async () => {
     try {
-      const [projRes, taskRes] = await Promise.all([
+      const [projRes, taskRes, tasksRes] = await Promise.all([
         projectService.getById(projectId),
-        taskService.getById(taskId)
+        taskService.getById(taskId),
+        taskService.getProjectTasks(projectId)
       ])
       
       const p = projRes.data.data
@@ -41,6 +45,7 @@ const TaskDetailsPage = () => {
       
       setProject(p)
       setTask(t)
+      setProjectTasks(tasksRes.data.data || [])
 
       const formatForInput = (isoString) => isoString ? new Date(isoString).toISOString().split('T')[0] : ''
 
@@ -53,7 +58,8 @@ const TaskDetailsPage = () => {
         progress: t.progress,
         startDate: formatForInput(t.startDate),
         dueDate: formatForInput(t.dueDate),
-        assignedTo: t.assignedTo?._id || ''
+        assignedTo: t.assignedTo?._id || '',
+        dependencies: t.dependencies ? t.dependencies.map(d => d._id || d) : []
       })
     } catch (err) {
       toast.error('Failed to load task details')
@@ -96,7 +102,8 @@ const TaskDetailsPage = () => {
       const dataToSubmit = {
         ...form,
         progress: Number(form.progress),
-        assignedTo: form.assignedTo === '' ? null : form.assignedTo
+        assignedTo: form.assignedTo === '' ? null : form.assignedTo,
+        dependencies: form.dependencies
       }
       
       await taskService.update(taskId, dataToSubmit)
@@ -164,6 +171,65 @@ const TaskDetailsPage = () => {
             <Trash2 size={16} /> Delete
           </button>
         )}
+      </div>
+
+      {/* Blocked by Prerequisites Warning */}
+      {(() => {
+        const blockedBy = task?.dependencies?.filter(dep => dep.status !== 'completed') || []
+        const isBlocked = blockedBy.length > 0
+        if (!isBlocked) return null;
+        return (
+          <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 flex gap-3 text-red-400">
+            <span className="mt-0.5">⚠️</span>
+            <div>
+              <p className="font-semibold text-sm">Task Blocked by Prerequisites</p>
+              <p className="text-xs text-red-400/80 mt-1 leading-relaxed">
+                This task cannot proceed until the following prerequisite tasks are completed: 
+                <span className="font-bold ml-1">{blockedBy.map(b => b.title).join(', ')}</span>
+              </p>
+            </div>
+          </div>
+        )
+      })()}
+
+      {/* Dependency Status Information Panel */}
+      <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+        <h3 className="text-white text-xs font-bold uppercase tracking-wider text-slate-400">Dependency Status</h3>
+        <div className="space-y-2 text-xs">
+          <div className="flex justify-between py-1.5 border-b border-slate-850">
+            <span className="text-slate-500 font-medium">Dependencies</span>
+            <span className="text-white font-medium">
+              {task?.dependencies && task.dependencies.length > 0 ? (
+                task.dependencies.map(d => d.title).join(', ')
+              ) : (
+                'None'
+              )}
+            </span>
+          </div>
+          
+          <div className="flex justify-between items-center py-1.5">
+            <span className="text-slate-500 font-medium">Workflow Status</span>
+            {(() => {
+              const validDeps = (task?.dependencies || []).filter(d => d !== null);
+              if (validDeps.length === 0) {
+                return <span className="text-slate-400">No prerequisites</span>;
+              }
+              const blockers = validDeps.filter(d => d.status !== 'completed' && d.progress !== 100);
+              if (blockers.length > 0) {
+                return (
+                  <span className="flex items-center gap-1 bg-red-500/10 text-red-400 border border-red-500/20 px-2 py-0.5 rounded text-[10px] font-bold uppercase">
+                    🔒 Blocked by: {blockers.map(b => b.title).join(', ')}
+                  </span>
+                );
+              }
+              return (
+                <span className="flex items-center gap-1 bg-green-500/10 text-green-400 border border-green-500/20 px-2 py-0.5 rounded text-[10px] font-bold uppercase">
+                  🟢 Ready
+                </span>
+              );
+            })()}
+          </div>
+        </div>
       </div>
 
       <form onSubmit={handleSubmit} className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
@@ -275,6 +341,44 @@ const TaskDetailsPage = () => {
                 />
               </div>
               {errors.progress && <p className="text-red-400 text-xs mt-1">{errors.progress}</p>}
+            </div>
+
+            {/* Dependencies */}
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-slate-300 mb-1.5">Task Dependencies / Prerequisites</label>
+              <div className="bg-slate-950 border border-slate-800 rounded-lg p-3.5 max-h-40 overflow-y-auto space-y-2">
+                {projectTasks.length === 0 || projectTasks.filter(t => t._id !== taskId).length === 0 ? (
+                  <p className="text-slate-500 text-xs py-1">No other tasks available in this project.</p>
+                ) : (
+                  projectTasks.filter(t => t._id !== taskId).map(t => {
+                    const isChecked = form.dependencies.includes(t._id)
+                    return (
+                      <label key={t._id} className="flex items-start gap-2.5 text-xs text-slate-300 hover:text-white cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          disabled={saving || !canEditCore}
+                          onChange={e => {
+                            if (e.target.checked) {
+                              setForm(p => ({ ...p, dependencies: [...p.dependencies, t._id] }))
+                            } else {
+                              setForm(p => ({ ...p, dependencies: p.dependencies.filter(id => id !== t._id) }))
+                            }
+                          }}
+                          className="mt-0.5 w-3.5 h-3.5 text-blue-600 bg-slate-800 border-slate-700 rounded focus:ring-0 focus:ring-offset-0 disabled:opacity-50"
+                        />
+                        <div>
+                          <span className="font-medium text-white">{t.title}</span>
+                          <span className="text-[10px] text-slate-500 ml-2">({t.status})</span>
+                        </div>
+                      </label>
+                    )
+                  })
+                )}
+              </div>
+              <span className="text-[10px] text-slate-500 block mt-1.5">
+                Select any prerequisite tasks that must be Completed before this task can start. Leaving all unchecked means No dependency.
+              </span>
             </div>
 
             {/* Description */}

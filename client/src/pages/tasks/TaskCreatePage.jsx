@@ -30,14 +30,21 @@ const TaskCreatePage = () => {
     progress: 0,
     startDate: '',
     dueDate: '',
-    assignedTo: ''
+    assignedTo: '',
+    dependencies: []
   })
+
+  const [projectTasks, setProjectTasks] = useState([])
 
   useEffect(() => {
     const fetchProject = async () => {
       try {
-        const res = await projectService.getById(projectId)
-        setProject(res.data.data)
+        const [pRes, tRes] = await Promise.all([
+          projectService.getById(projectId),
+          taskService.getProjectTasks(projectId)
+        ])
+        setProject(pRes.data.data)
+        setProjectTasks(tRes.data.data || [])
       } catch (err) {
         toast.error('Project not found')
         navigate('/projects')
@@ -222,6 +229,43 @@ const TaskCreatePage = () => {
                 className={`w-full bg-slate-800 border text-white rounded-lg px-4 py-2.5 text-sm focus:outline-none ${errors.progress ? 'border-red-500' : 'border-slate-700 focus:border-blue-500'}`}
               />
               {errors.progress && <p className="text-red-400 text-xs mt-1">{errors.progress}</p>}
+            </div>
+
+            {/* Dependencies */}
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-slate-300 mb-1.5">Task Dependencies / Prerequisites</label>
+              <div className="bg-slate-950 border border-slate-800 rounded-lg p-3.5 max-h-40 overflow-y-auto space-y-2">
+                {projectTasks.length === 0 ? (
+                  <p className="text-slate-500 text-xs py-1">No other tasks available in this project.</p>
+                ) : (
+                  projectTasks.map(t => {
+                    const isChecked = form.dependencies.includes(t._id)
+                    return (
+                      <label key={t._id} className="flex items-start gap-2.5 text-xs text-slate-300 hover:text-white cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={e => {
+                            if (e.target.checked) {
+                              setForm(p => ({ ...p, dependencies: [...p.dependencies, t._id] }))
+                            } else {
+                              setForm(p => ({ ...p, dependencies: p.dependencies.filter(id => id !== t._id) }))
+                            }
+                          }}
+                          className="mt-0.5 w-3.5 h-3.5 text-blue-600 bg-slate-800 border-slate-700 rounded focus:ring-0 focus:ring-offset-0"
+                        />
+                        <div>
+                          <span className="font-medium text-white">{t.title}</span>
+                          <span className="text-[10px] text-slate-500 ml-2">({t.status})</span>
+                        </div>
+                      </label>
+                    )
+                  })
+                )}
+              </div>
+              <span className="text-[10px] text-slate-500 block mt-1.5">
+                Select any prerequisite tasks that must be Completed before this task can start. Leaving all unchecked means No dependency.
+              </span>
             </div>
 
             {/* Description */}

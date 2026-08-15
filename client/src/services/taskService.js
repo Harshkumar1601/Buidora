@@ -6,6 +6,11 @@ export const taskService = {
     return api.get(`/projects/${projectId}/tasks`, { params });
   },
 
+  // Get project schedule stats and Gantt chart tasks
+  getProjectSchedule: (projectId) => {
+    return api.get(`/tasks/project/${projectId}/schedule`);
+  },
+
   // Get single task by ID
   getById: (id) => {
     return api.get(`/tasks/${id}`);

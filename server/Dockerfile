@@ -15,7 +15,10 @@ COPY src/ ./src/
 
 # Create non-root user for security
 RUN addgroup -g 1001 -S buildora && \
-    adduser -S buildora -u 1001
+    adduser -S buildora -u 1001 && \
+    mkdir -p /app/uploads && \
+    chown -R buildora:buildora /app
+
 USER buildora
 
 # Expose port

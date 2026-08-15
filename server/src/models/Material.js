@@ -2,6 +2,11 @@ const mongoose = require('mongoose');
 
 const materialSchema = new mongoose.Schema(
   {
+    project: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Project',
+      required: [true, 'Project is required'],
+    },
     name: {
       type: String,
       required: [true, 'Material name is required'],
@@ -20,16 +25,6 @@ const materialSchema = new mongoose.Schema(
     unit: {
       type: String,
       required: [true, 'Unit is required'],
-      trim: true, // e.g., kg, tons, bags, pieces, liters
-    },
-    minimumStock: {
-      type: Number,
-      required: [true, 'Minimum stock is required'],
-      min: [0, 'Minimum stock cannot be negative'],
-      default: 10,
-    },
-    supplier: {
-      type: String,
       trim: true,
     },
     unitCost: {
@@ -37,14 +32,22 @@ const materialSchema = new mongoose.Schema(
       required: [true, 'Unit cost is required'],
       min: [0, 'Unit cost cannot be negative'],
     },
-    project: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'Project',
-      required: [true, 'Project is required'],
+    totalCost: {
+      type: Number,
+      default: 0,
     },
-    lastUpdated: {
+    supplier: {
+      type: String,
+      trim: true,
+    },
+    purchaseDate: {
       type: Date,
       default: Date.now,
+    },
+    minimumStock: {
+      type: Number,
+      default: 0,
+      min: [0, 'Minimum stock cannot be negative'],
     },
     notes: {
       type: String,
@@ -54,6 +57,10 @@ const materialSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
     },
+    lastUpdated: {
+      type: Date,
+      default: Date.now,
+    },
   },
   {
     timestamps: true,
@@ -62,6 +69,13 @@ const materialSchema = new mongoose.Schema(
   }
 );
 
+// Pre-save: auto-compute totalCost
+materialSchema.pre('save', function (next) {
+  this.totalCost = parseFloat((this.quantity * this.unitCost).toFixed(2));
+  this.lastUpdated = new Date();
+  next();
+});
+
 // Indexes
 materialSchema.index({ project: 1 });
 materialSchema.index({ category: 1 });
@@ -69,12 +83,7 @@ materialSchema.index({ name: 1 });
 
 // Virtual: is stock low?
 materialSchema.virtual('isLowStock').get(function () {
-  return this.quantity <= this.minimumStock;
-});
-
-// Virtual: total value
-materialSchema.virtual('totalValue').get(function () {
-  return parseFloat((this.quantity * this.unitCost).toFixed(2));
+  return this.minimumStock > 0 && this.quantity <= this.minimumStock;
 });
 
 module.exports = mongoose.model('Material', materialSchema);

@@ -12,8 +12,8 @@ const userSchema = new mongoose.Schema(
     },
     email: {
       type: String,
-      required: [true, 'Email is required'],
       unique: true,
+      sparse: true,
       trim: true,
       lowercase: true,
       match: [/^\S+@\S+\.\S+$/, 'Please provide a valid email address'],
@@ -72,6 +72,22 @@ const userSchema = new mongoose.Schema(
       name: { type: String, trim: true },
       phone: { type: String, trim: true },
       relation: { type: String, trim: true },
+    },
+    dailyWage: {
+      type: Number,
+      default: 0,
+    },
+    workerRole: {
+      type: String,
+      trim: true,
+    },
+    address: {
+      type: String,
+      trim: true,
+    },
+    notes: {
+      type: String,
+      trim: true,
     },
   },
   {

@@ -2,6 +2,8 @@ const mongoose = require('mongoose');
 const Project = require('../models/Project');
 const User = require('../models/User');
 const Task = require('../models/Task');
+const Expense = require('../models/Expense');
+const { createNotification, createActivity, notifyProjectAdminsAndPMs } = require('../utils/notificationHelper');
 const {
   sendSuccess,
   sendCreated,
@@ -102,13 +104,21 @@ const getProjectStats = async (req, res, next) => {
     // Fetch all tasks for the filtered projects
     const tasks = await Task.find({ project: { $in: projectIds } });
 
+    // Fetch all expenses for these projects
+    const expenses = await Expense.find({ project: { $in: projectIds } });
+    const totalExpenses = expenses.reduce((acc, curr) => acc + (curr.amount || 0), 0);
+    const totalBudget = projects.reduce((acc, curr) => acc + (curr.budget || 0), 0);
+
     const stats = {
       total: projects.length,
       active: projects.filter(p => p.status === 'Active').length,
       completed: projects.filter(p => p.status === 'Completed').length,
       onHold: projects.filter(p => p.status === 'On Hold').length,
       delayed: projects.filter(p => p.status === 'Delayed').length,
-      totalBudget: projects.reduce((acc, curr) => acc + (curr.budget || 0), 0),
+      totalBudget,
+      totalExpenses,
+      remainingBudget: totalBudget - totalExpenses,
+      budgetUtilization: totalBudget > 0 ? parseFloat(((totalExpenses / totalBudget) * 100).toFixed(2)) : 0,
       
       // Task stats
       tasksTotal: tasks.length,
@@ -178,6 +188,26 @@ const createProject = async (req, res, next) => {
       location: location ? location.trim() : undefined,
       projectManager: req.user._id, // Assign creator as manager
     });
+
+    // Activity Log
+    await createActivity({
+      user: req.user._id,
+      project: project._id,
+      action: 'Project Created',
+      entityType: 'Project',
+      entityId: project._id,
+      description: `Project "${project.name}" was created.`
+    });
+
+    // Notify Project Admins & PMs
+    await notifyProjectAdminsAndPMs(
+      project,
+      'New Project Created',
+      `Project "${project.name}" has been successfully created.`,
+      'project_created',
+      'SUCCESS',
+      `/projects/${project._id}`
+    );
 
     return sendCreated(res, 'Project created successfully', project);
   } catch (error) {
@@ -386,8 +416,8 @@ const addProjectWorker = async (req, res, next) => {
     const project = await Project.findById(req.params.id);
     if (!project) return sendNotFound(res, 'Project not found');
 
-    // Only Admin, Project Manager, or Contractor can add workers.
-    if (!['Admin', 'Project Manager', 'Contractor'].includes(req.user.role)) {
+    // Only Admin or Project Manager can add workers.
+    if (!['Admin', 'Project Manager'].includes(req.user.role)) {
       return sendForbidden(res, 'Not authorized to manage project workforce');
     }
 
@@ -420,7 +450,7 @@ const removeProjectWorker = async (req, res, next) => {
     const project = await Project.findById(req.params.id);
     if (!project) return sendNotFound(res, 'Project not found');
 
-    if (!['Admin', 'Project Manager', 'Contractor'].includes(req.user.role)) {
+    if (!['Admin', 'Project Manager'].includes(req.user.role)) {
       return sendForbidden(res, 'Not authorized to manage project workforce');
     }
 

@@ -38,7 +38,9 @@ const ProjectCreatePage = () => {
     if (!form.budget || Number(form.budget) < 0) errs.budget = 'Valid budget is required'
     if (!form.startDate) errs.startDate = 'Start date is required'
     if (!form.expectedEndDate) errs.expectedEndDate = 'Expected end date is required'
-    
+    if (form.clientEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.clientEmail)) {
+      errs.clientEmail = 'Please enter a valid email address'
+    }
     if (form.startDate && form.expectedEndDate && new Date(form.expectedEndDate) < new Date(form.startDate)) {
       errs.expectedEndDate = 'End date cannot be before start date'
     }
@@ -121,8 +123,9 @@ const ProjectCreatePage = () => {
               <input
                 type="email" name="clientEmail" value={form.clientEmail} onChange={handleChange} disabled={loading}
                 placeholder="client@example.com"
-                className="w-full bg-slate-800 border border-slate-700 text-white rounded-lg px-4 py-2.5 text-sm placeholder-slate-600 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
+                className={`w-full bg-slate-800 border text-white rounded-lg px-4 py-2.5 text-sm placeholder-slate-600 focus:outline-none focus:ring-1 transition-colors ${errors.clientEmail ? 'border-red-500 focus:ring-red-500' : 'border-slate-700 focus:border-blue-500 focus:ring-blue-500'}`}
               />
+              {errors.clientEmail && <p className="text-red-400 text-xs mt-1">{errors.clientEmail}</p>}
             </div>
 
             {/* Client Phone */}

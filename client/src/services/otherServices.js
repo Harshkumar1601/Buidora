@@ -3,8 +3,8 @@ import api from './api'
 export const expenseService = {
   getAll: (params) => api.get('/expenses', { params }),
   getById: (id) => api.get(`/expenses/${id}`),
-  create: (data) => api.post('/expenses', data),
-  update: (id, data) => api.put(`/expenses/${id}`, data),
+  create: (data) => api.post('/expenses', data, { headers: { 'Content-Type': 'multipart/form-data' } }),
+  update: (id, data) => api.put(`/expenses/${id}`, data, { headers: { 'Content-Type': 'multipart/form-data' } }),
   delete: (id) => api.delete(`/expenses/${id}`),
   getSummary: (projectId) => api.get(`/expenses/summary/${projectId}`),
 }
@@ -22,6 +22,7 @@ export const documentService = {
     api.post('/documents/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     }),
+  update: (id, data) => api.put(`/documents/${id}`, data),
   delete: (id) => api.delete(`/documents/${id}`),
 }
 
@@ -30,6 +31,8 @@ export const notificationService = {
   markRead: (id) => api.patch(`/notifications/${id}/read`),
   markAllRead: () => api.patch('/notifications/read-all'),
   getUnreadCount: () => api.get('/notifications/unread-count'),
+  delete: (id) => api.delete(`/notifications/${id}`),
+  getProjectActivity: (projectId) => api.get(`/notifications/activity/${projectId}`),
 }
 
 export const analyticsService = {

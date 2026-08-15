@@ -3,10 +3,12 @@ import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { projectService } from '../../services/projectService'
+import { taskService } from '../../services/taskService'
 import { workerService } from '../../services/workerService'
+import { expenseService, documentService, notificationService } from '../../services/otherServices'
 import {
   ChevronLeft, Edit2, Archive, Loader2, MapPin, Calendar, Building, DollarSign,
-  CheckCircle, Users, Plus, X, Trash2, Shield, User, Mail, Search
+  CheckCircle, Users, Plus, X, Trash2, Shield, User, Mail, Search, FileText, Activity, Clock
 } from 'lucide-react'
 
 const STATUS_COLORS = {
@@ -32,6 +34,10 @@ const ProjectDetailsPage = () => {
 
   const [project, setProject] = useState(null)
   const [attendanceStats, setAttendanceStats] = useState(null)
+  const [financialSummary, setFinancialSummary] = useState(null)
+  const [projectDocuments, setProjectDocuments] = useState([])
+  const [scheduleSummary, setScheduleSummary] = useState(null)
+  const [activities, setActivities] = useState([])
   const [loading, setLoading] = useState(true)
 
   // Member Modal
@@ -44,9 +50,13 @@ const ProjectDetailsPage = () => {
     try {
       setLoading(true)
       
-      const [res, statsRes] = await Promise.allSettled([
+      const [res, statsRes, financialRes, docsRes, scheduleRes, activityRes] = await Promise.allSettled([
         projectService.getById(id),
-        projectService.getAttendanceStats(id)
+        projectService.getAttendanceStats(id),
+        expenseService.getSummary(id),
+        documentService.getAll({ projectId: id }),
+        taskService.getProjectSchedule(id),
+        notificationService.getProjectActivity(id)
       ])
 
       if (res.status === 'fulfilled') {
@@ -59,6 +69,30 @@ const ProjectDetailsPage = () => {
         setAttendanceStats(statsRes.value.data.data.stats)
       } else {
         console.error('Failed to load attendance stats', statsRes.reason)
+      }
+
+      if (financialRes.status === 'fulfilled') {
+        setFinancialSummary(financialRes.value.data.data)
+      } else {
+        console.error('Failed to load project financial stats', financialRes.reason)
+      }
+
+      if (docsRes.status === 'fulfilled') {
+        setProjectDocuments(docsRes.value.data.data.slice(0, 5) || [])
+      } else {
+        console.error('Failed to load project documents', docsRes.reason)
+      }
+
+      if (scheduleRes.status === 'fulfilled') {
+        setScheduleSummary(scheduleRes.value.data.data)
+      } else {
+        console.error('Failed to load project schedule summary', scheduleRes.reason)
+      }
+
+      if (activityRes.status === 'fulfilled') {
+        setActivities(activityRes.value.data.data || [])
+      } else {
+        console.error('Failed to load project activity feed', activityRes.reason)
       }
 
     } catch (err) {
@@ -85,13 +119,13 @@ const ProjectDetailsPage = () => {
   }
 
   const handleRemoveMember = async (userId) => {
-    if (!window.confirm('Remove this member from the project?')) return
+    if (!window.confirm('Remove this worker from the project?')) return
     try {
-      await projectService.removeMember(id, userId)
-      toast.success('Member removed')
+      await projectService.removeWorker(id, userId)
+      toast.success('Worker removed from project')
       fetchProject()
     } catch (err) {
-      toast.error(err?.response?.data?.message || 'Failed to remove member')
+      toast.error(err?.response?.data?.message || 'Failed to remove worker')
     }
   }
 
@@ -113,12 +147,12 @@ const ProjectDetailsPage = () => {
 
   const handleAddMember = async (userId) => {
     try {
-      await projectService.addMember(id, { userId })
-      toast.success('Member added')
+      await projectService.addWorker(id, userId)
+      toast.success('Worker assigned to project')
       fetchProject()
       setShowMemberModal(false)
     } catch (err) {
-      toast.error(err?.response?.data?.message || 'Failed to add member')
+      toast.error(err?.response?.data?.message || 'Failed to assign worker')
     }
   }
 
@@ -204,6 +238,12 @@ const ProjectDetailsPage = () => {
         <Link to={`/projects/${project._id}/tasks`} className="flex items-center gap-2 pb-2 text-slate-400 font-medium hover:text-white transition-colors">
           Tasks
         </Link>
+        <Link to={`/projects/${project._id}/schedule`} className="flex items-center gap-2 pb-2 text-slate-400 font-medium hover:text-white transition-colors">
+          Schedule
+        </Link>
+        <Link to={`/documents?projectId=${project._id}`} className="flex items-center gap-2 pb-2 text-slate-400 font-medium hover:text-white transition-colors">
+          Documents
+        </Link>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -244,6 +284,71 @@ const ProjectDetailsPage = () => {
             </div>
           </div>
 
+          {/* Project Schedule Summary Card */}
+          {scheduleSummary && (
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-white font-semibold flex items-center gap-2">
+                  <Calendar size={18} className="text-blue-400" /> Schedule Status
+                </h2>
+                <span className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded border ${
+                  scheduleSummary.health === 'ON TRACK' ? 'bg-green-500/10 text-green-400 border-green-500/20' :
+                  scheduleSummary.health === 'AT RISK' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20' :
+                  'bg-red-500/10 text-red-400 border-red-500/20'
+                }`}>
+                  {scheduleSummary.health}
+                </span>
+              </div>
+              
+              <div className="grid grid-cols-3 gap-3 mb-4">
+                <div className="bg-slate-950 border border-slate-850 p-2.5 rounded-lg text-center">
+                  <p className="text-slate-500 text-[9px] uppercase font-bold tracking-wider">Total</p>
+                  <p className="text-base font-black text-white mt-0.5">{scheduleSummary.stats.totalTasks}</p>
+                </div>
+                <div className="bg-slate-950 border border-slate-850 p-2.5 rounded-lg text-center">
+                  <p className="text-green-500 text-[9px] uppercase font-bold tracking-wider">Completed</p>
+                  <p className="text-base font-black text-green-400 mt-0.5">{scheduleSummary.stats.completed}</p>
+                </div>
+                <div className="bg-slate-950 border border-slate-850 p-2.5 rounded-lg text-center">
+                  <p className="text-blue-500 text-[9px] uppercase font-bold tracking-wider">Active</p>
+                  <p className="text-base font-black text-blue-400 mt-0.5">{scheduleSummary.stats.inProgress}</p>
+                </div>
+                
+                <div className="bg-slate-950 border border-slate-850 p-2.5 rounded-lg text-center">
+                  <p className="text-indigo-400 text-[9px] uppercase font-bold tracking-wider">Ready</p>
+                  <p className="text-base font-black text-indigo-400 mt-0.5">{scheduleSummary.stats.ready || 0}</p>
+                </div>
+                <div className="bg-slate-950 border border-slate-850 p-2.5 rounded-lg text-center">
+                  <p className="text-amber-500 text-[9px] uppercase font-bold tracking-wider">Blocked</p>
+                  <p className="text-base font-black text-amber-500 mt-0.5">{scheduleSummary.stats.blocked || 0}</p>
+                </div>
+                <div className="bg-slate-950 border border-slate-850 p-2.5 rounded-lg text-center">
+                  <p className={`text-[9px] uppercase font-bold tracking-wider ${scheduleSummary.stats.overdue > 0 ? 'text-red-400' : 'text-slate-500'}`}>Overdue</p>
+                  <p className={`text-base font-black mt-0.5 ${scheduleSummary.stats.overdue > 0 ? 'text-red-400 animate-pulse' : 'text-slate-500'}`}>
+                    {scheduleSummary.stats.overdue}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between text-xs p-3 bg-slate-950 border border-slate-850 rounded-lg">
+                <span className="text-slate-400 font-medium">Average Progress</span>
+                <span className="font-bold text-white">{scheduleSummary.stats.averageProgress}%</span>
+              </div>
+
+              {scheduleSummary.stats.upcoming > 0 && (
+                <div className="mt-3 bg-blue-500/10 border border-blue-500/20 text-blue-400 rounded-lg p-2.5 text-[10px] leading-normal font-semibold uppercase tracking-wide text-center">
+                  ⏰ {scheduleSummary.stats.upcoming} Upcoming tasks due within 7 days
+                </div>
+              )}
+
+              <div className="mt-4 pt-3 border-t border-slate-800 text-center">
+                <Link to={`/projects/${id}/schedule`} className="text-xs text-blue-400 hover:text-blue-300 transition-colors font-medium">
+                  View Full Schedule & Gantt Timeline
+                </Link>
+              </div>
+            </div>
+          )}
+
           {/* Details Card */}
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
             <h2 className="text-white font-semibold mb-5">Project Details</h2>
@@ -269,10 +374,10 @@ const ProjectDetailsPage = () => {
                 </div>
               </div>
               <div className="flex items-start gap-3">
-                <DollarSign size={16} className="text-slate-500 mt-1" />
+                <span className="text-slate-500 mt-0.5 font-bold text-sm">₹</span>
                 <div>
                   <p className="text-slate-400 text-xs font-medium">Budget</p>
-                  <p className="text-white text-sm mt-0.5">${project.budget?.toLocaleString()}</p>
+                  <p className="text-white text-sm mt-0.5">₹{project.budget?.toLocaleString('en-IN')}</p>
                 </div>
               </div>
               {project.description && (
@@ -280,6 +385,38 @@ const ProjectDetailsPage = () => {
                   <p className="text-slate-400 text-xs font-medium mb-2">Description</p>
                   <p className="text-slate-300 text-sm whitespace-pre-wrap leading-relaxed">{project.description}</p>
                 </div>
+              )}
+            </div>
+          </div>
+
+          {/* Project Activity Feed Card */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
+            <h2 className="text-white font-semibold flex items-center gap-2 mb-4">
+              <Activity size={18} className="text-blue-400" /> Recent Project Activity
+            </h2>
+            <div className="space-y-4 max-h-[300px] overflow-y-auto pr-1">
+              {activities.length === 0 ? (
+                <p className="text-slate-500 text-xs text-center py-4">No recent activity logged for this project.</p>
+              ) : (
+                activities.map(act => (
+                  <div key={act._id} className="flex gap-3 items-start border-l border-slate-800 pl-3 pb-3 relative">
+                    {/* Timestamp Dot */}
+                    <span className="w-2.5 h-2.5 bg-blue-500/20 border-2 border-blue-500 rounded-full absolute -left-[6px] top-1 bg-slate-900" />
+                    
+                    <div className="flex-1 min-w-0 text-xs">
+                      <div className="flex justify-between items-center text-[10px] text-slate-500 font-semibold mb-0.5">
+                        <span className="uppercase font-bold text-blue-400">{act.action}</span>
+                        <span className="font-mono">{new Date(act.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+                      </div>
+                      <p className="text-slate-300 leading-normal">{act.description}</p>
+                      {act.user && (
+                        <p className="text-[10px] text-slate-500 mt-1 flex items-center gap-1">
+                          <User size={8} /> logged by {act.user.name} ({act.user.role})
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ))
               )}
             </div>
           </div>
@@ -319,6 +456,120 @@ const ProjectDetailsPage = () => {
               </div>
             </div>
           )}
+
+          {/* Project Financial Summary */}
+          {financialSummary && (
+            <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
+              <h2 className="text-white font-semibold flex items-center gap-2 mb-4">
+                <DollarSign size={18} className="text-blue-400" /> Project Financials
+              </h2>
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="bg-slate-950 border border-slate-805 p-3 rounded-lg text-center">
+                    <p className="text-slate-400 text-[10px] uppercase tracking-wider font-semibold mb-1">Budget</p>
+                    <p className="text-base font-bold text-white">₹{(financialSummary.budget || 0).toLocaleString('en-IN')}</p>
+                  </div>
+                  <div className="bg-slate-950 border border-slate-805 p-3 rounded-lg text-center">
+                    <p className="text-slate-400 text-[10px] uppercase tracking-wider font-semibold mb-1">Actual Cost</p>
+                    <p className="text-base font-bold text-emerald-400">₹{(financialSummary.actualCost || 0).toLocaleString('en-IN')}</p>
+                  </div>
+                </div>
+
+                <div className="p-3 bg-slate-950 border border-slate-805 rounded-lg flex justify-between items-center text-xs">
+                  <span className="text-slate-400 font-medium">Remaining Budget</span>
+                  <span className={`font-bold ${financialSummary.remainingBudget >= 0 ? 'text-white' : 'text-red-400'}`}>
+                    {financialSummary.remainingBudget < 0 ? '-' : ''}₹{Math.abs(financialSummary.remainingBudget || 0).toLocaleString('en-IN')}
+                  </span>
+                </div>
+
+                <div>
+                  <div className="flex justify-between items-center text-xs mb-1.5">
+                    <span className="text-slate-400 font-medium">Budget Utilization</span>
+                    <span className={`font-bold ${
+                      financialSummary.utilizationPercentage >= 100 ? 'text-red-400' : financialSummary.utilizationPercentage >= 75 ? 'text-amber-400' : 'text-blue-400'
+                    }`}>
+                      {financialSummary.utilizationPercentage || 0}%
+                    </span>
+                  </div>
+                  <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
+                    <div
+                      className={`h-2 rounded-full transition-all duration-500 ${
+                        financialSummary.utilizationPercentage >= 100 ? 'bg-red-500' : financialSummary.utilizationPercentage >= 75 ? 'bg-amber-500' : 'bg-blue-500'
+                      }`}
+                      style={{ width: `${Math.min(financialSummary.utilizationPercentage || 0, 100)}%` }}
+                    />
+                  </div>
+                </div>
+
+                {financialSummary.remainingBudget < 0 && (
+                  <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-2.5 flex items-center gap-2 text-red-400">
+                    <AlertTriangle size={15} className="shrink-0" />
+                    <div className="text-[10px] leading-normal font-bold uppercase tracking-wide">
+                      Over Budget by ₹{Math.abs(financialSummary.remainingBudget).toLocaleString('en-IN')}
+                    </div>
+                  </div>
+                )}
+                {financialSummary.remainingBudget >= 0 && financialSummary.utilizationPercentage >= 90 && (
+                  <div className="bg-amber-500/10 border border-amber-500/20 rounded-lg p-2.5 flex items-center gap-2 text-amber-400">
+                    <AlertTriangle size={15} className="shrink-0" />
+                    <div className="text-[10px] leading-normal font-bold uppercase tracking-wide">
+                      Approaching Budget Limit
+                    </div>
+                  </div>
+                )}
+                {financialSummary.remainingBudget >= 0 && financialSummary.utilizationPercentage >= 75 && financialSummary.utilizationPercentage < 90 && (
+                  <div className="bg-amber-500/10 border border-amber-500/20 rounded-lg p-2.5 flex items-center gap-2 text-amber-400">
+                    <AlertTriangle size={15} className="shrink-0" />
+                    <div className="text-[10px] leading-normal font-bold uppercase tracking-wide">
+                      Budget usage is high
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-3 border-t border-slate-800 text-center">
+                  <Link to="/expenses" className="text-xs text-blue-400 hover:text-blue-300 transition-colors font-medium">
+                    Manage Expenses
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Project Documents Card */}
+          <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
+            <h2 className="text-white font-semibold flex items-center gap-2 mb-4">
+              <FileText size={18} className="text-blue-400" /> Recent Documents
+            </h2>
+            <div className="space-y-3">
+              {projectDocuments.length === 0 ? (
+                <p className="text-slate-500 text-xs text-center py-4">No documents uploaded for this project.</p>
+              ) : (
+                projectDocuments.map(doc => (
+                  <div key={doc._id} className="flex items-center justify-between p-2.5 bg-slate-950 border border-slate-805 rounded-lg text-xs">
+                    <div className="min-w-0 flex-1 pr-2">
+                      <div className="text-white font-medium truncate">{doc.name}</div>
+                      <div className="text-[10px] text-slate-500 flex gap-2 items-center mt-0.5">
+                        <span className="font-bold uppercase text-[9px]">{doc.fileType || 'file'}</span>
+                        <span>•</span>
+                        <span>{doc.category}</span>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => window.open(doc.fileUrl, '_blank')}
+                      className="text-blue-400 hover:text-blue-300 font-semibold text-[11px] shrink-0"
+                    >
+                      View
+                    </button>
+                  </div>
+                ))
+              )}
+              <div className="pt-3 border-t border-slate-800 text-center">
+                <Link to={`/documents?projectId=${id}`} className="text-xs text-blue-400 hover:text-blue-300 transition-colors font-medium">
+                  View All Documents
+                </Link>
+              </div>
+            </div>
+          </div>
 
           <div className="bg-slate-900 border border-slate-800 rounded-xl p-6">
             <div className="flex items-center justify-between mb-5">

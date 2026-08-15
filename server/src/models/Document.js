@@ -1,29 +1,38 @@
 const mongoose = require('mongoose');
 
+const DOCUMENT_CATEGORIES = [
+  'Contract',
+  'Drawing',
+  'Blueprint',
+  'Estimate',
+  'Invoice',
+  'Permit',
+  'Safety',
+  'Report',
+  'Photo',
+  'Other',
+];
+
 const documentSchema = new mongoose.Schema(
   {
-    fileName: {
+    name: {
       type: String,
-      required: [true, 'File name is required'],
+      required: [true, 'Document name is required'],
       trim: true,
+      maxlength: [200, 'Document name cannot exceed 200 characters'],
     },
-    originalName: {
+    description: {
       type: String,
       trim: true,
+      maxlength: [1000, 'Description cannot exceed 1000 characters'],
     },
-    fileType: {
+    category: {
       type: String,
       enum: {
-        values: ['Contract', 'Invoice', 'Drawing', 'Site Report', 'Permit', 'Other'],
-        message: 'Invalid document type',
+        values: DOCUMENT_CATEGORIES,
+        message: 'Invalid document category',
       },
-      default: 'Other',
-    },
-    mimeType: {
-      type: String,
-    },
-    fileSize: {
-      type: Number, // in bytes
+      required: [true, 'Category is required'],
     },
     fileUrl: {
       type: String,
@@ -31,7 +40,17 @@ const documentSchema = new mongoose.Schema(
     },
     publicId: {
       type: String,
-      required: [true, 'Cloudinary public ID is required'],
+      required: [true, 'Storage file reference public ID is required'],
+    },
+    fileName: {
+      type: String,
+      required: [true, 'File name is required'],
+    },
+    fileType: {
+      type: String,
+    },
+    fileSize: {
+      type: Number, // in bytes
     },
     project: {
       type: mongoose.Schema.Types.ObjectId,
@@ -43,11 +62,6 @@ const documentSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
-    description: {
-      type: String,
-      trim: true,
-    },
-    tags: [String],
   },
   {
     timestamps: true,
@@ -55,7 +69,7 @@ const documentSchema = new mongoose.Schema(
 );
 
 documentSchema.index({ project: 1 });
-documentSchema.index({ fileType: 1 });
+documentSchema.index({ category: 1 });
 documentSchema.index({ uploadedBy: 1 });
 documentSchema.index({ createdAt: -1 });
 

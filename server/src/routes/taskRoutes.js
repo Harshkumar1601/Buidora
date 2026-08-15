@@ -5,11 +5,14 @@ const {
   getTaskById,
   createTask,
   updateTask,
-  deleteTask
+  deleteTask,
+  getProjectSchedule
 } = require('../controllers/taskController');
 const { protect } = require('../middleware/authMiddleware');
 
 router.use(protect);
+
+router.get('/project/:projectId/schedule', getProjectSchedule);
 
 // If this router is mounted at /api/projects/:projectId/tasks
 router.route('/')

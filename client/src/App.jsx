@@ -15,6 +15,7 @@ import ProjectsPage from './pages/projects/ProjectsPage'
 import ProjectCreatePage from './pages/projects/ProjectCreatePage'
 import ProjectDetailsPage from './pages/projects/ProjectDetailsPage'
 import ProjectEditPage from './pages/projects/ProjectEditPage'
+import ProjectSchedulePage from './pages/projects/ProjectSchedulePage'
 import ProjectTasksPage from './pages/tasks/ProjectTasksPage'
 import TaskCreatePage from './pages/tasks/TaskCreatePage'
 import TaskDetailsPage from './pages/tasks/TaskDetailsPage'
@@ -66,6 +67,7 @@ function App() {
                 <Route path=":projectId/tasks" element={<ProjectTasksPage />} />
                 <Route path=":projectId/tasks/new" element={<ProtectedRoute roles={['Admin', 'Project Manager', 'Foreman']}><TaskCreatePage /></ProtectedRoute>} />
                 <Route path=":projectId/tasks/:taskId" element={<TaskDetailsPage />} />
+                <Route path=":projectId/schedule" element={<ProjectSchedulePage />} />
               </Route>
               <Route path="tasks" element={<TasksPage />} />
               <Route path="workers">

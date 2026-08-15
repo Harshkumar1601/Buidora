@@ -42,6 +42,15 @@ const attendanceSchema = new mongoose.Schema(
       ref: 'User',
       required: [true, 'recordedBy user is required'],
     },
+    overtime: {
+      type: Number,
+      default: 0,
+      min: [0, 'Overtime cannot be negative'],
+    },
+    calculatedWage: {
+      type: Number,
+      default: 0,
+    },
   },
   {
     timestamps: true,
